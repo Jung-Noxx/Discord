@@ -1,0 +1,12 @@
+{
+  "$schema": "https://json.schemastore.org/tsconfig",
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "noEmit": false,
+    // 소비자 중 apps/api(NestJS)가 CommonJS이므로 CJS로 출력한다.
+    // ESM 소비자(apps/worker)는 CJS named export를 그대로 가져올 수 있다.
+    "module": "CommonJS",
+    "moduleResolution": "Node"
+  },
+  "include": ["src"]
+}

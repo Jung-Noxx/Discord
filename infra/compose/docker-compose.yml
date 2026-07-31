@@ -1,0 +1,78 @@
+# NullOps 개발용 인프라 구성
+# 로컬 개발 시 인프라(PostgreSQL, Redis, MinIO)만 Docker로 띄우고,
+# 앱 서비스(web/api/discord-agent/worker)는 루트에서 `pnpm dev` (Turborepo)로 실행한다.
+# 사용법: docker compose -f infra/compose/docker-compose.yml up -d
+
+name: nullops-dev
+
+services:
+  # PostgreSQL 16 — 주 데이터베이스 (Prisma)
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: nullops
+      POSTGRES_USER: nullops
+      POSTGRES_PASSWORD: nullops_dev_password
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U nullops -d nullops"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  # Redis 7 — BullMQ 큐, 캐시, 레이트리밋 용도
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes"]
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  # MinIO — S3 호환 Object Storage (스냅샷·납품 파일 저장)
+  minio:
+    image: minio/minio:latest
+    restart: unless-stopped
+    command: ["server", "/data", "--console-address", ":9001"]
+    environment:
+      MINIO_ROOT_USER: nullops
+      MINIO_ROOT_PASSWORD: nullops_dev_password
+    ports:
+      - "9000:9000" # S3 API
+      - "9001:9001" # 관리 콘솔 (http://localhost:9001)
+    volumes:
+      - minio-data:/data
+    healthcheck:
+      test: ["CMD", "mc", "ready", "local"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  # MinIO 버킷 초기화 원샷 서비스 — 최초 기동 시 버킷을 만들고 종료된다
+  minio-init:
+    image: minio/mc:latest
+    depends_on:
+      minio:
+        condition: service_healthy
+    entrypoint: >
+      /bin/sh -c "
+      mc alias set local http://minio:9000 nullops nullops_dev_password;
+      mc mb --ignore-existing local/nullops-snapshots;
+      mc mb --ignore-existing local/nullops-exports;
+      "
+    restart: "no"
+
+volumes:
+  postgres-data:
+  redis-data:
+  minio-data:

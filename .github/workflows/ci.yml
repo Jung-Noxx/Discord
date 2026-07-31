@@ -1,0 +1,51 @@
+# NullOps CI 파이프라인
+# 기획서 18.3 기준 PR 단계: lint → typecheck → unit test → build → migration check(Prisma validate) → dependency scan
+
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  ci:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: 저장소 체크아웃
+        uses: actions/checkout@v4
+
+      - name: pnpm 활성화 (corepack)
+        run: corepack enable
+
+      - name: Node.js 22 설정 및 pnpm 캐시
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: 의존성 설치
+        run: pnpm install --frozen-lockfile
+
+      - name: Lint
+        run: pnpm lint
+
+      - name: Typecheck
+        run: pnpm typecheck
+
+      - name: Unit Test
+        run: pnpm test
+
+      - name: Build
+        run: pnpm build
+
+      - name: Prisma 스키마 검증 (migration check)
+        run: pnpm --filter @nullops/database exec prisma validate
+
+      - name: Dependency scan (프로덕션 의존성 취약점)
+        run: pnpm audit --prod --audit-level=high

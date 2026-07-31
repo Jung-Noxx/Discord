@@ -1,0 +1,36 @@
+# NullOps Web (Next.js) 운영용 이미지
+# 빌드 컨텍스트는 모노레포 루트여야 한다 (워크스페이스 전체가 필요).
+
+# ── 빌드 스테이지 ─────────────────────────────────────────────
+FROM node:22-alpine AS build
+WORKDIR /app
+
+# corepack으로 pnpm 활성화 (package.json의 packageManager 버전 사용)
+RUN corepack enable
+
+# 의존성 메타데이터를 먼저 복사해 레이어 캐시 활용
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
+COPY .npmrc ./
+RUN pnpm fetch
+
+# 전체 소스 복사 후 설치 및 web 빌드
+COPY . .
+RUN pnpm install --frozen-lockfile
+RUN pnpm --filter @nullops/web run build
+
+# ── 런타임 스테이지 ───────────────────────────────────────────
+FROM node:22-alpine AS runtime
+WORKDIR /app
+ENV NODE_ENV=production
+ENV PORT=3000
+
+RUN corepack enable
+
+# 빌드 산출물과 의존성 복사 (단순화를 위해 node_modules 전체 복사)
+COPY --from=build /app/node_modules ./node_modules
+COPY --from=build /app/apps/web ./apps/web
+COPY package.json pnpm-workspace.yaml ./
+
+EXPOSE 3000
+# Next.js standalone 적용 전 기본 실행 방식
+CMD ["node_modules/.bin/next", "start", "apps/web", "-p", "3000"]

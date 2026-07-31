@@ -1,0 +1,25 @@
+{
+  "name": "nullops",
+  "version": "0.1.0",
+  "private": true,
+  "description": "NullOps — Discord 기반 커뮤니티 운영·권한·감사·백업 SaaS",
+  "packageManager": "pnpm@11.18.0",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "dev": "turbo run dev",
+    "build": "turbo run build",
+    "lint": "turbo run lint",
+    "typecheck": "turbo run typecheck",
+    "test": "turbo run test",
+    "format": "prettier --write \"**/*.{ts,tsx,json,md,yaml,yml}\"",
+    "db:generate": "pnpm --filter @nullops/database run generate",
+    "db:migrate": "pnpm --filter @nullops/database run migrate"
+  },
+  "devDependencies": {
+    "prettier": "^3.4.2",
+    "turbo": "^2.3.3",
+    "typescript": "^5.7.2"
+  }
+}

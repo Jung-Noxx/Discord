@@ -1,0 +1,663 @@
+// NullOps 데이터베이스 스키마 (기획서 13장 기준)
+//
+// 공통 규칙 (기획서 13.2):
+// - id는 남부 UUID (String @id @default(uuid()))
+// - Discord Snowflake는 절대 Int/BigInt가 아닌 String 컬럼 (*_discord_id, NFR-002)
+// - 멀티테넌트 테이블은 organization_id, guild_id 필수
+// - created_at/updated_at은 Timestamptz, deleted_at은 소프트 삭제용 nullable
+// - version은 낙관적 잠금용 (Int @default(1))
+// - source는 enum 대신 String + 주석 (gateway, rest_sync, audit_log, nullops_action)
+// - raw_json은 원본 객체 보존이 필요한 테이블에 Json? (JSONB)
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL") // .env.example 참조
+}
+
+// ============================================================
+// 계정 / 조직
+// ============================================================
+
+/// NullOps 사용자
+model User {
+  id           String   @id @default(uuid())
+  email        String   @unique
+  displayName  String   @map("display_name")
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt    DateTime @updatedAt @map("updated_at") @db.Timestamptz
+  deletedAt    DateTime? @map("deleted_at") @db.Timestamptz
+
+  discordAccounts DiscordAccount[]
+  memberships     OrganizationMembership[]
+  installations   GuildInstallation[] @relation("installed_by")
+
+  @@map("users")
+}
+
+/// 사용자와 연결된 Discord 계정
+model DiscordAccount {
+  id                String   @id @default(uuid())
+  userId            String   @map("user_id")
+  // Discord 사용자 Snowflake (문자열 고정)
+  discordId         String   @unique @map("discord_id")
+  username          String
+  discriminator     String?
+  avatar            String?
+  accessTokenCiphertext String @map("access_token_ciphertext") // 암호화 저장
+  refreshTokenCiphertext String @map("refresh_token_ciphertext") // 암호화 저장
+  tokenExpiresAt    DateTime? @map("token_expires_at") @db.Timestamptz
+  createdAt         DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt         DateTime @updatedAt @map("updated_at") @db.Timestamptz
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("discord_accounts")
+}
+
+/// 조직 (멀티테넌트 최상위 단위)
+model Organization {
+  id          String   @id @default(uuid())
+  name        String
+  slug        String   @unique
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz
+  deletedAt   DateTime? @map("deleted_at") @db.Timestamptz
+
+  memberships           OrganizationMembership[]
+  guildInstallations    GuildInstallation[]
+  subscriptions         Subscription[]
+  usageCounters         UsageCounter[]
+  notificationEndpoints NotificationEndpoint[]
+
+  @@map("organizations")
+}
+
+/// 조직-사용자 멤버십
+model OrganizationMembership {
+  id             String   @id @default(uuid())
+  organizationId String   @map("organization_id")
+  userId         String   @map("user_id")
+  // 역할: owner, admin, operator, viewer
+  role           String
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt      DateTime @updatedAt @map("updated_at") @db.Timestamptz
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([organizationId, userId])
+  @@index([userId])
+  @@map("organization_memberships")
+}
+
+// ============================================================
+// 길드 설치 / 현재 상태 (current state)
+// ============================================================
+
+/// NullOps 봇이 설치된 길드 (테넌트 연결 단위)
+model GuildInstallation {
+  id             String   @id @default(uuid())
+  organizationId String   @map("organization_id")
+  // Discord 길드 Snowflake (문자열 고정)
+  guildId        String   @map("guild_id")
+  installedByUserId String? @map("installed_by_user_id")
+  // 상태: active, suspended, uninstalled
+  status         String   @default("active")
+  botPresent     Boolean  @default(true) @map("bot_present")
+  scopes         String[] // OAuth 승인 스코프
+  installedAt    DateTime @default(now()) @map("installed_at") @db.Timestamptz
+  lastSyncAt     DateTime? @map("last_sync_at") @db.Timestamptz
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt      DateTime @updatedAt @map("updated_at") @db.Timestamptz
+  deletedAt      DateTime? @map("deleted_at") @db.Timestamptz
+  version        Int      @default(1) // 낙관적 잠금
+
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  installedBy    User?        @relation("installed_by", fields: [installedByUserId], references: [id])
+
+  guilds   GuildCurrent[]
+  roles    RoleCurrent[]
+  channels ChannelCurrent[]
+  members  MemberCurrent[]
+
+  @@unique([organizationId, guildId])
+  @@map("guild_installations")
+}
+
+/// 길드 현재 상태 (기획서 부록 A: Guild)
+model GuildCurrent {
+  id             String   @id @default(uuid())
+  installationId String   @map("installation_id")
+  organizationId String   @map("organization_id")
+  // 길드 Snowflake (문자열 고정)
+  guildId        String   @map("guild_id")
+  // 엔터티 자체 Snowflake — 길드는 guild_id와 동일
+  discordId      String   @map("discord_id")
+  name           String
+  icon           String?
+  ownerDiscordId String   @map("owner_discord_id")
+  features       Json?    // 길드 기능 목록 (JSONB)
+  verificationLevel Int?  @map("verification_level")
+  locale         String?
+  memberCount    Int?     @map("member_count")
+  // 수집 출처: gateway, rest_sync, audit_log, nullops_action
+  source         String
+  rawJson        Json?    @map("raw_json") // Discord 원본 객체 (JSONB)
+  lastSeenAt     DateTime? @map("last_seen_at") @db.Timestamptz
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt      DateTime @updatedAt @map("updated_at") @db.Timestamptz
+  deletedAt      DateTime? @map("deleted_at") @db.Timestamptz
+  version        Int      @default(1)
+
+  installation GuildInstallation @relation(fields: [installationId], references: [id], onDelete: Cascade)
+
+  @@unique([organizationId, guildId, discordId])
+  @@index([installationId])
+  @@map("guilds_current")
+}
+
+/// 역할 현재 상태 (기획서 부록 A: Role)
+model RoleCurrent {
+  id             String   @id @default(uuid())
+  installationId String   @map("installation_id")
+  organizationId String   @map("organization_id")
+  guildId        String   @map("guild_id")
+  // 역할 Snowflake (문자열 고정)
+  discordId      String   @map("discord_id")
+  name           String
+  // 권한 비트필드 — 64비트 초과 가능하므로 문자열로 저장 (NFR-002)
+  permissions    String
+  position       Int
+  color          Int      @default(0)
+  managed        Boolean  @default(false)
+  mentionable    Boolean  @default(false)
+  source         String   // gateway, rest_sync, audit_log, nullops_action
+  rawJson        Json?    @map("raw_json")
+  lastSeenAt     DateTime? @map("last_seen_at") @db.Timestamptz
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt      DateTime @updatedAt @map("updated_at") @db.Timestamptz
+  deletedAt      DateTime? @map("deleted_at") @db.Timestamptz
+  version        Int      @default(1)
+
+  installation GuildInstallation @relation(fields: [installationId], references: [id], onDelete: Cascade)
+  memberRoles  MemberRole[]
+
+  @@unique([organizationId, guildId, discordId])
+  @@index([installationId])
+  @@map("roles_current")
+}
+
+/// 채널 현재 상태 (기획서 부록 A: Channel)
+model ChannelCurrent {
+  id             String   @id @default(uuid())
+  installationId String   @map("installation_id")
+  organizationId String   @map("organization_id")
+  guildId        String   @map("guild_id")
+  // 채널 Snowflake (문자열 고정)
+  discordId      String   @map("discord_id")
+  // Discord 채널 타입 (텍스트=0, 음성=2, 카테고리=4 등)
+  type           Int
+  parentDiscordId String? @map("parent_discord_id")
+  name           String
+  position       Int
+  topic          String?
+  flags          Int      @default(0)
+  source         String   // gateway, rest_sync, audit_log, nullops_action
+  rawJson        Json?    @map("raw_json")
+  lastSeenAt     DateTime? @map("last_seen_at") @db.Timestamptz
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt      DateTime @updatedAt @map("updated_at") @db.Timestamptz
+  deletedAt      DateTime? @map("deleted_at") @db.Timestamptz
+  version        Int      @default(1)
+
+  installation GuildInstallation @relation(fields: [installationId], references: [id], onDelete: Cascade)
+  permissionOverwrites PermissionOverwrite[]
+
+  @@unique([organizationId, guildId, discordId])
+  @@index([installationId])
+  @@map("channels_current")
+}
+
+/// 멤버 현재 상태 (기획서 부록 A: Member)
+model MemberCurrent {
+  id             String   @id @default(uuid())
+  installationId String   @map("installation_id")
+  organizationId String   @map("organization_id")
+  guildId        String   @map("guild_id")
+  // 멤버의 Discord 사용자 Snowflake (문자열 고정). discord_id 유니크 키로 사용
+  discordId      String   @map("discord_id")
+  userDiscordId  String   @map("user_discord_id") // discord_id와 동일 값, 데이터 사전 명칭 유지
+  nickname       String?
+  joinedAt       DateTime? @map("joined_at") @db.Timestamptz
+  timeoutUntil   DateTime? @map("timeout_until") @db.Timestamptz
+  flags          Int      @default(0)
+  source         String   // gateway, rest_sync, audit_log, nullops_action
+  rawJson        Json?    @map("raw_json")
+  lastSeenAt     DateTime? @map("last_seen_at") @db.Timestamptz
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt      DateTime @updatedAt @map("updated_at") @db.Timestamptz
+  deletedAt      DateTime? @map("deleted_at") @db.Timestamptz
+  version        Int      @default(1)
+
+  installation GuildInstallation @relation(fields: [installationId], references: [id], onDelete: Cascade)
+  memberRoles  MemberRole[]
+
+  @@unique([organizationId, guildId, discordId])
+  @@index([installationId])
+  @@map("members_current")
+}
+
+/// 멤버-역할 조인 테이블
+model MemberRole {
+  id             String @id @default(uuid())
+  memberId       String @map("member_id")
+  roleId         String @map("role_id")
+  organizationId String @map("organization_id")
+  guildId        String @map("guild_id")
+  memberDiscordId String @map("member_discord_id") // 조회 편의용 비정규화
+  roleDiscordId  String @map("role_discord_id")    // 조회 편의용 비정규화
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  member MemberCurrent @relation(fields: [memberId], references: [id], onDelete: Cascade)
+  role   RoleCurrent   @relation(fields: [roleId], references: [id], onDelete: Cascade)
+
+  @@unique([memberId, roleId])
+  @@index([roleId])
+  @@index([organizationId, guildId])
+  @@map("member_roles")
+}
+
+/// 채널 권한 오버라이트 (기획서 부록 A: Overwrite)
+model PermissionOverwrite {
+  id             String @id @default(uuid())
+  channelId      String @map("channel_id") // channels_current.id FK
+  organizationId String @map("organization_id")
+  guildId        String @map("guild_id")
+  channelDiscordId String @map("channel_discord_id")
+  // 대상(역할 또는 멤버) Snowflake (문자열 고정)
+  targetDiscordId String @map("target_discord_id")
+  // 대상 종류: role, member
+  targetType     String @map("target_type")
+  // 허용/거부 권한 비트필드 — 문자열 고정 (NFR-002)
+  allow          String
+  deny           String
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt      DateTime @updatedAt @map("updated_at") @db.Timestamptz
+
+  channel ChannelCurrent @relation(fields: [channelId], references: [id], onDelete: Cascade)
+
+  @@unique([channelId, targetDiscordId, targetType])
+  @@index([organizationId, guildId])
+  @@map("permission_overwrites")
+}
+
+// ============================================================
+// 감사 / 이벤트 / 수집
+// ============================================================
+
+/// Discord 감사 로그 항목 (기획서 부록 A: Audit Entry)
+model AuditEntry {
+  id             String   @id @default(uuid())
+  organizationId String   @map("organization_id")
+  guildId        String   @map("guild_id")
+  // 감사 로그 항목 Snowflake (문자열 고정)
+  discordId      String   @map("discord_id")
+  // Discord 감사 로그 액션 타입 코드
+  actionType     Int      @map("action_type")
+  userDiscordId  String?  @map("user_discord_id")
+  targetDiscordId String? @map("target_discord_id")
+  changes        Json?    // 변경 전/후 목록 (JSONB)
+  reason         String?
+  options        Json?    // 액션 부가 옵션 (JSONB)
+  occurredAt     DateTime @map("occurred_at") @db.Timestamptz
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  @@unique([organizationId, guildId, discordId])
+  @@index([guildId, occurredAt(sort: Desc)])
+  @@map("audit_entries")
+}
+
+/// 상태 변경 이력 (current 상태 테이블의 변경 전/후)
+model ChangeEvent {
+  id             String   @id @default(uuid())
+  organizationId String   @map("organization_id")
+  guildId        String   @map("guild_id")
+  // 변경 대상 종류: guild, role, channel, member, permission_overwrite
+  entityType     String   @map("entity_type")
+  entityDiscordId String  @map("entity_discord_id")
+  // 변경 종류: created, updated, deleted
+  changeType     String   @map("change_type")
+  source         String   // gateway, rest_sync, audit_log, nullops_action
+  before         Json?    // 변경 전 상태 (JSONB)
+  after          Json?    // 변경 후 상태 (JSONB)
+  envelopeId     String?  @map("envelope_id") // 원인 이벤트 (event_envelopes.id)
+  occurredAt     DateTime @map("occurred_at") @db.Timestamptz
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  envelope EventEnvelope? @relation(fields: [envelopeId], references: [id])
+
+  @@index([guildId, occurredAt(sort: Desc)])
+  @@index([organizationId, guildId, entityType, entityDiscordId])
+  @@map("change_events")
+}
+
+/// 남날 Event Envelope 저장소 (@nullops/contracts의 EventEnvelope 구조 반영)
+/// TTL 정책 대상: 보관 기간 경과 후 expires_at 기준으로 삭제한다.
+model EventEnvelope {
+  id             String   @id @default(uuid())
+  // ULID 이벤트 식별자
+  eventId        String   @unique @map("event_id")
+  eventType      String   @map("event_type")
+  schemaVersion  Int      @default(1) @map("schema_version")
+  organizationId String   @map("organization_id")
+  guildId        String   @map("guild_id")
+  source         String   // gateway, rest_sync, audit_log, nullops_action
+  occurredAt     DateTime @map("occurred_at") @db.Timestamptz
+  receivedAt     DateTime @map("received_at") @db.Timestamptz
+  sequence       BigInt   // 길드 단위 순번 (64비트지만 순번이므로 BigInt 허용 — Snowflake 아님)
+  traceId        String   @map("trace_id")
+  deduplicationKey String @unique @map("deduplication_key")
+  payload        Json     // 이벤트 본문 (JSONB)
+  // TTL 삭제 대상 시각 — 배치 작업이 이 시각 경과 행을 삭제한다
+  expiresAt      DateTime @map("expires_at") @db.Timestamptz
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  changeEvents ChangeEvent[]
+
+  @@index([guildId, occurredAt(sort: Desc)])
+  @@index([expiresAt]) // TTL 삭제 배치용
+  @@map("event_envelopes")
+}
+
+/// 수집기 커서 (증분 수집 재개 위치)
+model CollectorCursor {
+  id             String   @id @default(uuid())
+  organizationId String   @map("organization_id")
+  guildId        String   @map("guild_id")
+  // 수집기 종류: audit_log, messages, members 등
+  collectorType  String   @map("collector_type")
+  cursor         String?  // 수집기별 재개 토큰
+  lastEntityDiscordId String? @map("last_entity_discord_id")
+  updatedAt      DateTime @updatedAt @map("updated_at") @db.Timestamptz
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  @@unique([organizationId, guildId, collectorType])
+  @@map("collector_cursors")
+}
+
+/// 수집 실패 기록
+model CollectionFailure {
+  id             String   @id @default(uuid())
+  organizationId String   @map("organization_id")
+  guildId        String   @map("guild_id")
+  collectorType  String   @map("collector_type")
+  errorCode      String?  @map("error_code")
+  errorMessage   String   @map("error_message")
+  context        Json?    // 실패 당시 컨텍스트 (JSONB)
+  occurredAt     DateTime @map("occurred_at") @db.Timestamptz
+  resolvedAt     DateTime? @map("resolved_at") @db.Timestamptz
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  @@index([guildId, occurredAt(sort: Desc)])
+  @@map("collection_failures")
+}
+
+// ============================================================
+// 리스크 / 스냅샷 / 복원
+// ============================================================
+
+/// 리스크 탐지 결과 (기획서 부록 A: risk_findings)
+model RiskFinding {
+  id             String   @id @default(uuid())
+  organizationId String   @map("organization_id")
+  guildId        String   @map("guild_id")
+  // 탐지 규칙 식별자
+  ruleId         String   @map("rule_id")
+  // 심각도: critical, high, medium, low
+  severity       String
+  // 상태: open, acknowledged, resolved, dismissed
+  status         String   @default("open")
+  title          String
+  description    String?
+  // 탐지 근거 데이터 (JSONB)
+  evidence       Json?
+  entityType     String?  @map("entity_type")
+  entityDiscordId String? @map("entity_discord_id")
+  detectedAt     DateTime @default(now()) @map("detected_at") @db.Timestamptz
+  resolvedAt     DateTime? @map("resolved_at") @db.Timestamptz
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt      DateTime @updatedAt @map("updated_at") @db.Timestamptz
+
+  @@index([guildId, severity, status])
+  @@map("risk_findings")
+}
+
+/// 백업 스냅샷 (기획서 부록 A: snapshots)
+model Snapshot {
+  id             String   @id @default(uuid())
+  organizationId String   @map("organization_id")
+  guildId        String   @map("guild_id")
+  // 스냅샷 포맷 버전
+  schemaVersion  Int      @default(1) @map("schema_version")
+  // 생성 출처: scheduled, manual, pre_restore
+  source         String
+  createdBy      String?  @map("created_by") // 수동 생성 사용자 id
+  // 객체 종류별 개수 요약 (JSONB)
+  objectCounts   Json     @map("object_counts")
+  // 객첳별 체크섬 (JSONB)
+  checksums      Json
+  // 객체 저장소(Object Storage) 키
+  storageKey     String   @map("storage_key")
+  // 상태: creating, ready, expired, failed
+  status         String   @default("creating")
+  expiresAt      DateTime? @map("expires_at") @db.Timestamptz
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt      DateTime @updatedAt @map("updated_at") @db.Timestamptz
+
+  objects     SnapshotObject[]
+  restoreJobs RestoreJob[]
+
+  @@index([organizationId, guildId, createdAt(sort: Desc)])
+  @@map("snapshots")
+}
+
+/// 스냅샷에 포함된 개별 객체 메타데이터
+model SnapshotObject {
+  id             String @id @default(uuid())
+  snapshotId     String @map("snapshot_id")
+  organizationId String @map("organization_id")
+  guildId        String @map("guild_id")
+  // 객체 종류: guild, role, channel, member, permission_overwrite
+  objectType     String @map("object_type")
+  objectDiscordId String @map("object_discord_id")
+  storageKey     String? @map("storage_key") // 객첳별 저장소 키
+  checksum       String? // 객체 체크섬
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  snapshot Snapshot @relation(fields: [snapshotId], references: [id], onDelete: Cascade)
+
+  @@index([guildId, snapshotId, objectType])
+  @@map("snapshot_objects")
+}
+
+/// 복원 작업 (기획서 부록 A: restore_jobs)
+model RestoreJob {
+  id             String   @id @default(uuid())
+  snapshotId     String   @map("snapshot_id")
+  organizationId String   @map("organization_id")
+  guildId        String   @map("guild_id")
+  // 복원 모드: non_destructive, destructive
+  mode           String
+  // 상태: planned, dry_run, running, failed, completed, cancelled
+  status         String   @default("planned")
+  dryRun         Boolean  @default(true) @map("dry_run")
+  // dry-run 시뮬레이션 결과 (JSONB)
+  dryRunResult   Json?    @map("dry_run_result")
+  createdBy      String?  @map("created_by")
+  startedAt      DateTime? @map("started_at") @db.Timestamptz
+  completedAt    DateTime? @map("completed_at") @db.Timestamptz
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt      DateTime @updatedAt @map("updated_at") @db.Timestamptz
+  version        Int      @default(1)
+
+  snapshot Snapshot     @relation(fields: [snapshotId], references: [id])
+  steps    RestoreStep[]
+
+  @@index([organizationId, guildId, createdAt(sort: Desc)])
+  @@map("restore_jobs")
+}
+
+/// 복원 작업의 단계별 실행 내역
+model RestoreStep {
+  id             String   @id @default(uuid())
+  jobId          String   @map("job_id")
+  // 작업 내 실행 순번
+  sequence       Int
+  // 단계 종류: create_role, update_channel, delete_overwrite 등
+  stepType       String   @map("step_type")
+  targetDiscordId String? @map("target_discord_id")
+  // 상태: pending, running, completed, failed, skipped
+  status         String   @default("pending")
+  error          String?
+  detail         Json?    // 단계 실행 상세 (JSONB)
+  startedAt      DateTime? @map("started_at") @db.Timestamptz
+  completedAt    DateTime? @map("completed_at") @db.Timestamptz
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt      DateTime @updatedAt @map("updated_at") @db.Timestamptz
+
+  job RestoreJob @relation(fields: [jobId], references: [id], onDelete: Cascade)
+
+  @@index([jobId, sequence])
+  @@map("restore_steps")
+}
+
+// ============================================================
+// 시스템 감사 / 구독 / 사용량 / 알림 / 자동화
+// ============================================================
+
+/// NullOps 남부 행위 감사 로그 (사용자 행위 추적)
+model SystemAuditLog {
+  id             String   @id @default(uuid())
+  organizationId String?  @map("organization_id")
+  actorUserId    String?  @map("actor_user_id")
+  // 행위 식별자 (예: restore.job.created)
+  action         String
+  targetType     String?  @map("target_type")
+  targetId       String?  @map("target_id")
+  metadata       Json?    // 행위 부가 정보 (JSONB)
+  ipAddress      String?  @map("ip_address")
+  occurredAt     DateTime @default(now()) @map("occurred_at") @db.Timestamptz
+
+  @@index([organizationId, occurredAt(sort: Desc)])
+  @@map("system_audit_logs")
+}
+
+/// 조직 구독 (기획서 부록 A: subscriptions)
+model Subscription {
+  id             String   @id @default(uuid())
+  organizationId String   @map("organization_id")
+  // 요금제: free, pro, business, enterprise
+  plan           String   @default("free")
+  // 상태: active, trialing, past_due, cancelled
+  status         String   @default("active")
+  currentPeriodStart DateTime? @map("current_period_start") @db.Timestamptz
+  currentPeriodEnd   DateTime? @map("current_period_end") @db.Timestamptz
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt      DateTime @updatedAt @map("updated_at") @db.Timestamptz
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId])
+  @@map("subscriptions")
+}
+
+/// 사용량 집계 카운터 (요금제 한도 계량용)
+model UsageCounter {
+  id             String @id @default(uuid())
+  organizationId String @map("organization_id")
+  guildId        String? @map("guild_id")
+  // 계량 항목: events_ingested, snapshots_created, restore_jobs_run 등
+  metric         String
+  // 집계 기간 (예: "2026-07")
+  period         String
+  value          BigInt @default(0)
+  updatedAt      DateTime @updatedAt @map("updated_at") @db.Timestamptz
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@unique([organizationId, guildId, metric, period])
+  @@map("usage_counters")
+}
+
+/// 알림 발송 대상 엔드포인트
+model NotificationEndpoint {
+  id             String   @id @default(uuid())
+  organizationId String   @map("organization_id")
+  // 종류: webhook, slack, discord_channel, email
+  type           String
+  // 발송 대상 (URL, 채널 ID, 이메일 주소 등)
+  target         String
+  // 웹훅 서명 시크릿 등 (암호화 저장)
+  secretCiphertext String? @map("secret_ciphertext")
+  enabled        Boolean  @default(true)
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt      DateTime @updatedAt @map("updated_at") @db.Timestamptz
+  deletedAt      DateTime? @map("deleted_at") @db.Timestamptz
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId])
+  @@map("notification_endpoints")
+}
+
+/// 자동화 규칙 (이벤트 트리거 -> 액션)
+model AutomationRule {
+  id             String   @id @default(uuid())
+  organizationId String   @map("organization_id")
+  guildId        String   @map("guild_id")
+  name           String
+  // 트리거 이벤트 이름 (@nullops/contracts EVENT_NAMES)
+  triggerEvent   String   @map("trigger_event")
+  // 조건식 (JSONB)
+  conditions     Json?
+  // 실행할 액션 목록 (JSONB)
+  actions        Json
+  enabled        Boolean  @default(true)
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt      DateTime @updatedAt @map("updated_at") @db.Timestamptz
+  deletedAt      DateTime? @map("deleted_at") @db.Timestamptz
+  version        Int      @default(1)
+
+  runs AutomationRun[]
+
+  @@index([organizationId, guildId, enabled])
+  @@map("automation_rules")
+}
+
+/// 자동화 규칙 실행 내역
+model AutomationRun {
+  id             String   @id @default(uuid())
+  ruleId         String   @map("rule_id")
+  organizationId String   @map("organization_id")
+  guildId        String   @map("guild_id")
+  // 트리거한 이벤트 (event_envelopes.event_id)
+  triggerEventId String?  @map("trigger_event_id")
+  // 상태: running, completed, failed
+  status         String   @default("running")
+  output         Json?    // 실행 결과 (JSONB)
+  error          String?
+  startedAt      DateTime @default(now()) @map("started_at") @db.Timestamptz
+  completedAt    DateTime? @map("completed_at") @db.Timestamptz
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  rule AutomationRule @relation(fields: [ruleId], references: [id], onDelete: Cascade)
+
+  @@index([ruleId, startedAt(sort: Desc)])
+  @@map("automation_runs")
+}

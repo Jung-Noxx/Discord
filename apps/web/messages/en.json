@@ -1,0 +1,23 @@
+{
+  "common": {
+    "appName": "NullOps",
+    "login": "Log in",
+    "loginWithDiscord": "Log in with Discord"
+  },
+  "nav": {
+    "dashboard": "Dashboard"
+  },
+  "landing": {
+    "title": "Run your Discord community from one place",
+    "subtitle": "NullOps is a web console for managing operations, permissions, audits, and backups of your Discord servers.",
+    "cta": "Get started"
+  },
+  "dashboard": {
+    "title": "Dashboard",
+    "servers": "My Servers",
+    "health": "Server Health",
+    "risks": "Risks",
+    "recentChanges": "Recent Changes",
+    "empty": "No servers connected yet. Log in with your Discord account to connect one."
+  }
+}

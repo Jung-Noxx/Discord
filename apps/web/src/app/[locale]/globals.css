@@ -1,0 +1,97 @@
+@import "tailwindcss";
+
+/* TeamNull 브랜드 토큰: 공허(void) + 터미널 콘솔 미학.
+   네온 그린(#22ff88)을 유일한 포인트 컬러로 사용한다. */
+@theme {
+  --color-brand: #22ff88;
+  --color-brand-strong: #6bffae;
+  --color-brand-dim: #0e9f57;
+  --color-void: #09090b;
+  --color-panel: #101013;
+  --color-line: #1f1f23;
+  --color-critical: #ff4d5e;
+  --color-high: #ff8a3d;
+  --color-medium: #ffb224;
+  --color-low: #3d9dff;
+
+  --animate-blink: blink 1.1s steps(2, start) infinite;
+  --animate-scanline: scanline 9s linear infinite;
+  --animate-pulse-glow: pulse-glow 3.2s ease-in-out infinite;
+}
+
+@keyframes blink {
+  50% {
+    opacity: 0;
+  }
+}
+
+@keyframes scanline {
+  0% {
+    transform: translateY(-100%);
+  }
+  100% {
+    transform: translateY(100vh);
+  }
+}
+
+@keyframes pulse-glow {
+  0%,
+  100% {
+    box-shadow:
+      0 0 0 1px rgb(34 255 136 / 0.25),
+      0 0 18px rgb(34 255 136 / 0.1);
+  }
+  50% {
+    box-shadow:
+      0 0 0 1px rgb(34 255 136 / 0.45),
+      0 0 32px rgb(34 255 136 / 0.22);
+  }
+}
+
+/* 히어로 배경: 글로우 그리드 (순수 CSS) */
+.terminal-grid {
+  background-image:
+    linear-gradient(to right, rgb(34 255 136 / 0.06) 1px, transparent 1px),
+    linear-gradient(to bottom, rgb(34 255 136 / 0.06) 1px, transparent 1px);
+  background-size: 44px 44px;
+  mask-image: radial-gradient(ellipse 80% 60% at 50% 40%, black 30%, transparent 75%);
+}
+
+.glow-text {
+  text-shadow:
+    0 0 12px rgb(34 255 136 / 0.45),
+    0 0 48px rgb(34 255 136 / 0.18);
+}
+
+.glow-box {
+  box-shadow:
+    0 0 0 1px rgb(34 255 136 / 0.25),
+    0 0 24px rgb(34 255 136 / 0.12);
+}
+
+/* 키보드 접근성: 모든 인터랙티브 요소에 브랜드 컬러 포커스 링 */
+:where(a, button, select, input, textarea, [tabindex]):focus-visible {
+  outline: 2px solid var(--color-brand);
+  outline-offset: 2px;
+  border-radius: 2px;
+}
+
+::selection {
+  background: rgb(34 255 136 / 0.25);
+}
+
+/* 스크롤바도 터미널 무드로 */
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+::-webkit-scrollbar-track {
+  background: var(--color-void);
+}
+::-webkit-scrollbar-thumb {
+  background: var(--color-line);
+  border-radius: 9999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: rgb(34 255 136 / 0.3);
+}

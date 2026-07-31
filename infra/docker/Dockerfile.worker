@@ -1,0 +1,33 @@
+# NullOps Worker (BullMQ) 운영용 이미지
+# worker-default / worker-restore 인스턴스는 같은 이미지를 띄우고
+# QUEUE_NAME 환경변수로 소비할 큐를 구분한다.
+# 빌드 컨텍스트는 모노레포 루트여야 한다 (워크스페이스 전체가 필요).
+
+# ── 빌드 스테이지 ─────────────────────────────────────────────
+FROM node:22-alpine AS build
+WORKDIR /app
+
+RUN corepack enable
+
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
+COPY .npmrc ./
+RUN pnpm fetch
+
+COPY . .
+RUN pnpm install --frozen-lockfile
+RUN pnpm --filter @nullops/database run generate
+RUN pnpm --filter @nullops/worker run build
+
+# ── 런타임 스테이지 ───────────────────────────────────────────
+FROM node:22-alpine AS runtime
+WORKDIR /app
+ENV NODE_ENV=production
+
+RUN corepack enable
+
+COPY --from=build /app/node_modules ./node_modules
+COPY --from=build /app/apps/worker ./apps/worker
+COPY --from=build /app/packages ./packages
+COPY package.json pnpm-workspace.yaml ./
+
+CMD ["node", "apps/worker/dist/main.js"]

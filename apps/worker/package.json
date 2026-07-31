@@ -1,0 +1,26 @@
+{
+  "name": "@nullops/worker",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "NullOps BullMQ 워커 (동기화/감사/리스크/스냅샷/복원/익스포트 잡 처리)",
+  "scripts": {
+    "dev": "tsx watch src/index.ts",
+    "build": "tsc -p tsconfig.build.json",
+    "start": "node dist/index.js",
+    "typecheck": "tsc --noEmit",
+    "test": "tsx --test src/**/*.test.ts"
+  },
+  "dependencies": {
+    "@nullops/contracts": "workspace:*",
+    "@nullops/database": "workspace:*",
+    "bullmq": "^5.34.0",
+    "discord.js": "^14.17.0",
+    "ioredis": "^5.4.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.2",
+    "tsx": "^4.19.0",
+    "typescript": "^5.7.2"
+  }
+}
