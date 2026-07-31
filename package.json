@@ -15,7 +15,9 @@
     "test": "turbo run test",
     "format": "prettier --write \"**/*.{ts,tsx,json,md,yaml,yml}\"",
     "db:generate": "pnpm --filter @nullops/database run generate",
-    "db:migrate": "pnpm --filter @nullops/database run migrate"
+    "db:migrate": "pnpm --filter @nullops/database run migrate",
+    "setup:dev": "bash scripts/dev-setup.sh",
+    "e2e:smoke": "bash scripts/e2e-smoke.sh"
   },
   "devDependencies": {
     "prettier": "^3.4.2",

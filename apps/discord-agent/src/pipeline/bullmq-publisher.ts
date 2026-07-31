@@ -9,7 +9,7 @@
  * (이 경우 이벤트는 큐에 적재되지 않으므로 유실 가능성이 있음 — 경고 로그 필수)
  */
 import { Queue } from 'bullmq';
-import Redis from 'ioredis';
+import { Redis } from 'ioredis';
 import { QUEUE_NAMES, type EventsIngestJob } from '@nullops/contracts';
 import type { EventEnvelope } from '@nullops/contracts';
 import { optionalEnv } from '../env.js';

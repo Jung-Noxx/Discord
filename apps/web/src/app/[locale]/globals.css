@@ -3,6 +3,10 @@
 /* TeamNull 브랜드 토큰: 공허(void) + 터미널 콘솔 미학.
    네온 그린(#22ff88)을 유일한 포인트 컬러로 사용한다. */
 @theme {
+  /* 폰트: layout.tsx의 next/font 변수와 연결한다 */
+  --font-sans: var(--font-sans-kr), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-mono-jb), ui-monospace, monospace;
+
   --color-brand: #22ff88;
   --color-brand-strong: #6bffae;
   --color-brand-dim: #0e9f57;

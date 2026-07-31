@@ -1,12 +1,11 @@
 import { useTranslations } from "next-intl";
 import { setRequestLocale } from "next-intl/server";
 import { use } from "react";
+import { Link } from "@/i18n/routing";
 import { SiteHeader } from "@/components/site-header";
 
-// 로그인 페이지 셸: 백엔드 OAuth 엔드포인트(/api/v1/auth/discord)로 이동하는 버튼만 둔다.
-// API 서버 주소는 환경변수 NEXT_PUBLIC_API_URL로 주입한다 (미설정 시 로컬 기본값).
-const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:4000";
-
+// 로그인 페이지: Discord OAuth 진입점.
+// 실제 OAuth 핸드셰이크는 API(apps/api)가 담당한다 (Phase 2 연동 예정).
 export default function LoginPage({
   params,
 }: {
@@ -15,20 +14,38 @@ export default function LoginPage({
   const { locale } = use(params);
   setRequestLocale(locale);
 
-  const t = useTranslations("common");
+  const t = useTranslations("login");
+  const common = useTranslations("common");
+  const apiUrl = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:4000";
 
   return (
     <>
       <SiteHeader />
-      <main className="mx-auto flex max-w-sm flex-col items-center px-6 py-24">
-        <h1 className="text-2xl font-bold">{t("login")}</h1>
-        {/* OAuth 시작은 백엔드에서 처리하므로 외부 링크(a 태그)로 이동한다. */}
-        <a
-          href={`${API_URL}/api/v1/auth/discord`}
-          className="mt-8 w-full rounded-md bg-[#5865F2] px-6 py-3 text-center text-sm font-semibold text-white transition-colors hover:bg-[#4752C4]"
-        >
-          {t("loginWithDiscord")}
-        </a>
+      <main className="relative flex min-h-[calc(100vh-65px)] items-center justify-center overflow-hidden px-6">
+        <div className="terminal-grid pointer-events-none absolute inset-0" aria-hidden />
+        <div className="glow-box relative w-full max-w-md rounded-lg border border-line bg-panel p-8 text-center">
+          <p className="font-mono text-sm text-brand">
+            <span className="animate-blink">▊</span> auth.required
+          </p>
+          <h1 className="mt-4 text-2xl font-bold text-zinc-50">{t("title")}</h1>
+          <p className="mt-3 text-sm text-zinc-400">{t("subtitle")}</p>
+
+          {/* 외부 OAuth URL이므로 로케일 라우팅 Link가 아닌 일반 앵커 사용 */}
+          <a
+            href={`${apiUrl}/api/v1/auth/discord`}
+            className="mt-8 inline-flex w-full items-center justify-center gap-2 rounded-md bg-[#5865F2] px-4 py-3 font-mono text-sm font-semibold text-white transition-all hover:bg-[#4752c4] hover:shadow-[0_0_24px_rgb(88_101_242/0.4)]"
+          >
+            {common("loginWithDiscord")}
+          </a>
+
+          <p className="mt-6 text-xs leading-relaxed text-zinc-500">{t("note")}</p>
+          <Link
+            href="/"
+            className="mt-6 inline-block font-mono text-xs text-zinc-500 transition-colors hover:text-brand"
+          >
+            {t("back")}
+          </Link>
+        </div>
       </main>
     </>
   );

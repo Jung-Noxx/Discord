@@ -8,7 +8,7 @@
  * 모두 'install' 잡을 적재한다. 중복 적재되더라도 worker가 멱등하게 처리한다.
  */
 import { Queue } from 'bullmq';
-import type Redis from 'ioredis';
+import type { Redis } from 'ioredis';
 import { EVENT_NAMES, QUEUE_NAMES, type SyncRequestJob } from '@nullops/contracts';
 import { createRedisConnection } from './bullmq-publisher.js';
 

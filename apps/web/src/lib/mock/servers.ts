@@ -56,7 +56,7 @@ export const mockServers: MockServer[] = [
 
 export function getMockServer(guildId: string): MockServer {
   // 알 수 없는 guildId는 첫 번째 서버로 폴백한다 (목업 단계).
-  return mockServers.find((s) => s.id === guildId) ?? mockServers[0];
+  return mockServers.find((s) => s.id === guildId) ?? mockServers[0]!;
 }
 
 export function totalOpenRisks(server: MockServer): number {

@@ -1,9 +1,26 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { NextIntlClientProvider } from "next-intl";
-import { getTranslations, setRequestLocale } from "next-intl/server";
+import { getMessages, getTranslations, setRequestLocale } from "next-intl/server";
+import { Noto_Sans_KR, JetBrains_Mono } from "next/font/google";
 import { routing } from "@/i18n/routing";
 import "./globals.css";
+
+// 본문: 한글 최적화 산세리프 (Noto Sans KR)
+const notoSansKr = Noto_Sans_KR({
+  subsets: ["latin"],
+  weight: ["400", "500", "700"],
+  variable: "--font-sans-kr",
+  display: "swap",
+});
+
+// 코드/숫자/로고: 터미널 콘셉트 모노스페이스 (JetBrains Mono)
+const jetbrainsMono = JetBrains_Mono({
+  subsets: ["latin"],
+  weight: ["400", "600", "700"],
+  variable: "--font-mono-jb",
+  display: "swap",
+});
 
 type Props = {
   children: React.ReactNode;
@@ -31,11 +48,15 @@ export default async function LocaleLayout({ children, params }: Props) {
     notFound();
   }
   setRequestLocale(locale);
+  // 클라이언트 컴포넌트(사이드바, 토글 등)에 메시지를 전달하기 위해 명시적으로 주입한다.
+  const messages = await getMessages();
 
   return (
     <html lang={locale}>
-      <body className="min-h-screen bg-white text-slate-900 antialiased">
-        <NextIntlClientProvider>{children}</NextIntlClientProvider>
+      <body
+        className={`${notoSansKr.variable} ${jetbrainsMono.variable} min-h-screen bg-void font-sans text-zinc-200 antialiased`}
+      >
+        <NextIntlClientProvider messages={messages}>{children}</NextIntlClientProvider>
       </body>
     </html>
   );

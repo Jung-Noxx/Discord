@@ -19,7 +19,7 @@ export function LocaleSwitcher() {
       aria-label="Locale"
       value={locale}
       onChange={(event) => handleChange(event.target.value)}
-      className="rounded-md border border-slate-300 bg-white px-2 py-1 text-sm text-slate-700"
+      className="rounded-md border border-zinc-700 bg-panel px-2 py-1 font-mono text-sm text-zinc-300 transition-colors hover:border-brand/60"
     >
       {routing.locales.map((loc) => (
         <option key={loc} value={loc}>

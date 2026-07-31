@@ -32,7 +32,7 @@ export function CardHeader({
 }) {
   return (
     <div className={`flex items-center justify-between border-b border-line px-5 py-3 ${className}`}>
-      <h2 className="font-mono text-sm font-semibold tracking-wide text-zinc-300">{title}</h2>
+      <h2 className="text-sm font-semibold text-zinc-200">{title}</h2>
       {action}
     </div>
   );
