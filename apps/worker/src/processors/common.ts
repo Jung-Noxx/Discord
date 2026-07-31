@@ -21,6 +21,11 @@ export function createLoggedProcessor(
   handler: JobHandler = noopHandler,
 ): Processor<JobDataWithGuild> {
   return async (job: Job<JobDataWithGuild>) => {
+    // sync 잡은 data.guildId, events 잡은 data.envelope.guildId에 길드 ID가 있다
+    const envelope = job.data.envelope as { guildId?: string; eventType?: string } | undefined;
+    const guildId = job.data.guildId ?? envelope?.guildId ?? null;
+    const eventType = envelope?.eventType ?? null;
+
     console.log(
       JSON.stringify({
         service: "worker",
@@ -29,7 +34,8 @@ export function createLoggedProcessor(
         queue: queueName,
         job_id: job.id,
         job_name: job.name,
-        guild_id: job.data.guildId ?? null,
+        guild_id: guildId,
+        event_type: eventType,
         attempt: job.attemptsMade + 1,
       }),
     );
@@ -44,7 +50,8 @@ export function createLoggedProcessor(
         queue: queueName,
         job_id: job.id,
         job_name: job.name,
-        guild_id: job.data.guildId ?? null,
+        guild_id: guildId,
+        event_type: eventType,
       }),
     );
     return result;

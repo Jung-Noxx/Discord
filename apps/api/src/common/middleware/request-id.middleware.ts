@@ -16,8 +16,7 @@ export interface RequestWithId extends Request {
 export class RequestIdMiddleware implements NestMiddleware {
   use(req: Request, res: Response, next: NextFunction): void {
     const header = req.headers['x-request-id'];
-    const requestId =
-      typeof header === 'string' && header.length > 0 ? header : randomUUID();
+    const requestId = typeof header === 'string' && header.length > 0 ? header : randomUUID();
 
     (req as RequestWithId).requestId = requestId;
     res.setHeader('X-Request-Id', requestId);

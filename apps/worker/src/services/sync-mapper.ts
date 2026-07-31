@@ -5,6 +5,8 @@
  * current 테이블 공통 규칙: source, rawJson(원본 보존), lastSeenAt 갱신.
  * 모든 Snowflake는 문자열 고정 (NFR-002).
  */
+// 타입 전용 import — 런타임 순수성(테스트에서 Prisma 미로딩)을 유지한다
+import type { Prisma } from '@nullops/database';
 import type {
   RawAuditLogEntry,
   RawChannel,
@@ -46,7 +48,7 @@ export function mapGuild(raw: RawGuild, ctx: MapContext) {
     locale: raw.preferred_locale ?? null,
     memberCount: raw.approximate_member_count ?? null,
     source: ctx.source,
-    rawJson: raw as unknown as Record<string, unknown>,
+    rawJson: raw as unknown as Prisma.InputJsonValue,
     lastSeenAt: ctx.seenAt,
   };
   return {
@@ -72,7 +74,7 @@ export function mapRole(raw: RawRole, ctx: MapContext) {
     managed: raw.managed,
     mentionable: raw.mentionable,
     source: ctx.source,
-    rawJson: raw as unknown as Record<string, unknown>,
+    rawJson: raw as unknown as Prisma.InputJsonValue,
     lastSeenAt: ctx.seenAt,
   };
   return {
@@ -99,7 +101,7 @@ export function mapChannel(raw: RawChannel, ctx: MapContext) {
     topic: raw.topic ?? null,
     flags: raw.flags ?? 0,
     source: ctx.source,
-    rawJson: raw as unknown as Record<string, unknown>,
+    rawJson: raw as unknown as Prisma.InputJsonValue,
     lastSeenAt: ctx.seenAt,
   };
   return {
@@ -151,7 +153,7 @@ export function mapMember(raw: RawMember, ctx: MapContext) {
       : null,
     flags: raw.flags ?? 0,
     source: ctx.source,
-    rawJson: raw as unknown as Record<string, unknown>,
+    rawJson: raw as unknown as Prisma.InputJsonValue,
     lastSeenAt: ctx.seenAt,
   };
   return {
@@ -190,9 +192,10 @@ export function mapAuditEntry(
     actionType: raw.action_type,
     userDiscordId: raw.user_id ?? null,
     targetDiscordId: raw.target_id ?? null,
-    changes: (raw.changes ?? null) as unknown as Record<string, unknown>[] | null,
+    // exactOptionalPropertyTypes 대응: 값이 없으면 키 자체를 생략한다 (DB NULL)
+    ...(raw.changes ? { changes: raw.changes as unknown as Prisma.InputJsonValue } : {}),
     reason: raw.reason ?? null,
-    options: (raw.options ?? null) as Record<string, unknown> | null,
+    ...(raw.options ? { options: raw.options as Prisma.InputJsonValue } : {}),
     occurredAt: snowflakeToDate(raw.id),
   };
   return {

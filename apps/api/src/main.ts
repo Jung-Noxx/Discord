@@ -14,9 +14,7 @@ async function bootstrap(): Promise<void> {
   });
 
   // 요청 DTO 검증: 선언되지 않은 필드 제거(whitelist), 원시 타입 자동 변환(transform)
-  app.useGlobalPipes(
-    new ValidationPipe({ whitelist: true, transform: true }),
-  );
+  app.useGlobalPipes(new ValidationPipe({ whitelist: true, transform: true }));
 
   // 오류 응답 형식 통일: { code, message, details, request_id }
   app.useGlobalFilters(new HttpExceptionFilter());

@@ -1,8 +1,5 @@
 import { Controller, Get } from '@nestjs/common';
-import {
-  GuildInstallationsService,
-  InstallUrlResponse,
-} from './guild-installations.service';
+import { GuildInstallationsService, InstallUrlResponse } from './guild-installations.service';
 
 /**
  * 길드 설치(Guild Installations) API.

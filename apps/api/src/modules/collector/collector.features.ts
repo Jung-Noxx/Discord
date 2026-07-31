@@ -1,7 +1,4 @@
-import type {
-  CollectorFeatureState,
-  CollectorFeatureStatus,
-} from '@nullops/contracts';
+import type { CollectorFeatureState, CollectorFeatureStatus } from '@nullops/contracts';
 
 /** 기능별 상태 계산에 필요한 입력 데이터 */
 export interface CollectorFeatureInput {
@@ -25,7 +22,9 @@ const REMEDIES: Record<Exclude<CollectorFeatureStatus, 'available'>, string> = {
 };
 
 /** CollectionFailure.errorCode 문자열을 CollectorFeatureStatus로 해석한다 */
-function toFeatureStatus(errorCode: string | null): CollectorFeatureStatus | null {
+function toFeatureStatus(
+  errorCode: string | null,
+): Exclude<CollectorFeatureStatus, 'available'> | null {
   if (
     errorCode === 'missing_permission' ||
     errorCode === 'intent_not_approved' ||
@@ -46,9 +45,7 @@ function toFeatureStatus(errorCode: string | null): CollectorFeatureStatus | nul
  * 해당 상태와 remedy(한국어 해결 절차)를 반환한다.
  * (데이터가 아직 없고 실패 기록도 없으면 = 최초 동기화 전 — available로 표시한다)
  */
-export function computeCollectorFeatures(
-  input: CollectorFeatureInput,
-): CollectorFeatureState[] {
+export function computeCollectorFeatures(input: CollectorFeatureInput): CollectorFeatureState[] {
   const features: Array<[string, number]> = [
     ['roles', input.roleCount],
     ['channels', input.channelCount],

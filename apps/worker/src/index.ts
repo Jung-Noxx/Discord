@@ -4,7 +4,7 @@
  * - Redis 연결: REDIS_URL 환경변수 (기본 redis://localhost:6379)
  * - 큐별 Worker 등록 후 잡을 소비한다.
  * - WORKER_ROLE로 처리 큐를 선택한다:
- *   - default: sync/audit/risk/snapshot/export (worker-default)
+ *   - default: events/sync/audit/risk/snapshot/export (worker-default)
  *   - restore: restore 전용 (worker-restore — 복원은 장시간·고자원 작업이므로 분리)
  *   - all: 전체 (로컬 개발용, Phase 0 기본값)
  */
@@ -24,7 +24,7 @@ export const DEFAULT_JOB_OPTIONS: JobsOptions = {
   backoff: { type: "exponential", delay: 1000 },
 };
 
-function resolveQueues(role: string): QueueName[] {
+function resolveQueues(role: string): readonly QueueName[] {
   switch (role) {
     case "default":
       return DEFAULT_WORKER_QUEUES;
@@ -56,6 +56,8 @@ async function main(): Promise<void> {
   //   TODO(Phase 1): failed 잡을 DLQ 큐로 이동시키는 전용 리스너 추가
   const workerOptions: WorkerOptions = {
     connection,
+    // 큐당 동시 처리 잡 수 (I/O 바운드 작업 위주이므로 5로 시작)
+    concurrency: 5,
   };
 
   const workers = queues.map(

@@ -143,7 +143,7 @@ export class StateRegistryService {
         lastSeenAt: member.lastSeenAt?.toISOString() ?? null,
       })),
       // 다음 커서는 페이지 마지막 항목의 남부 id (다음 요청의 cursor 파라미터로 사용)
-      nextCursor: hasNext ? page[page.length - 1].id : null,
+      nextCursor: hasNext ? (page[page.length - 1]?.id ?? null) : null,
     };
   }
 

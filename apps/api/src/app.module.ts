@@ -2,6 +2,7 @@ import { MiddlewareConsumer, Module, NestModule } from '@nestjs/common';
 import { HealthController } from './health.controller';
 import { RequestIdMiddleware } from './common/middleware/request-id.middleware';
 import { PrismaModule } from './common/prisma/prisma.module';
+import { QueueModule } from './common/queue/queue.module';
 import { IdentityModule } from './modules/identity/identity.module';
 import { OrganizationsModule } from './modules/organizations/organizations.module';
 import { GuildInstallationsModule } from './modules/guild-installations/guild-installations.module';
@@ -20,6 +21,7 @@ import { DataGovernanceModule } from './modules/data-governance/data-governance.
 @Module({
   imports: [
     PrismaModule,
+    QueueModule,
     IdentityModule,
     OrganizationsModule,
     GuildInstallationsModule,

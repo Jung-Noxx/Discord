@@ -1,23 +1,25 @@
 import { Body, Controller, Get, Post } from '@nestjs/common';
 import { CreateOrganizationDto } from './dto/create-organization.dto';
+import { OrganizationsService } from './organizations.service';
 
 /**
  * 조직(테넌트) API.
- * Phase 0: 최소 셸 — 실제 로직은 @nullops/database 연동 후 구현.
+ * TODO(Phase 2): 인증 도입 후 GET은 요청 사용자의 멤버십 스코프로 제한하고,
+ *                POST는 생성자를 owner 멤버십으로 등록한다.
  */
 @Controller('organizations')
 export class OrganizationsController {
-  /** GET /api/v1/organizations — 내 조직 목록 */
+  constructor(private readonly organizationsService: OrganizationsService) {}
+
+  /** GET /api/v1/organizations — 조직 목록 (Phase 1: 전체 반환) */
   @Get()
-  list(): unknown[] {
-    // TODO: 인증된 사용자의 조직 멤버십 기준으로 DB 조회
-    return [];
+  list() {
+    return this.organizationsService.list();
   }
 
-  /** POST /api/v1/organizations — 조직 생성 (현재는 DTO 검증만) */
+  /** POST /api/v1/organizations — 조직 생성 */
   @Post()
-  create(@Body() dto: CreateOrganizationDto): CreateOrganizationDto {
-    // TODO: 조직 생성 + 생성자를 owner 멤버십으로 등록
-    return dto;
+  create(@Body() dto: CreateOrganizationDto) {
+    return this.organizationsService.create(dto);
   }
 }

@@ -35,12 +35,18 @@ importers:
       '@nullops/database':
         specifier: workspace:*
         version: link:../../packages/database
+      bullmq:
+        specifier: ^5.34.0
+        version: 5.81.3(supports-color@8.1.1)
       class-transformer:
         specifier: ^0.5.1
         version: 0.5.1
       class-validator:
         specifier: ^0.14.1
         version: 0.14.4
+      ioredis:
+        specifier: ^5.4.2
+        version: 5.11.1(supports-color@8.1.1)
       reflect-metadata:
         specifier: ^0.2.2
         version: 0.2.2
@@ -155,6 +161,9 @@ importers:
       bullmq:
         specifier: ^5.34.0
         version: 5.81.3(supports-color@8.1.1)
+      discord.js:
+        specifier: ^14.17.0
+        version: 14.27.0
       ioredis:
         specifier: ^5.4.0
         version: 5.11.1(supports-color@8.1.1)

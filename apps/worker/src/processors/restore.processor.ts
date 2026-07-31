@@ -12,4 +12,4 @@
 import { createLoggedProcessor } from "./common.js";
 import { QUEUE_NAMES } from "../queues.js";
 
-export const restoreProcessor = createLoggedProcessor(QUEUE_NAMES.RESTORE);
+export const restoreProcessor = createLoggedProcessor(QUEUE_NAMES.Restore);

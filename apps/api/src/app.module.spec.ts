@@ -9,8 +9,8 @@ describe('AppModule', () => {
 
   it('모든 도메인 모듈을 imports에 등록한다', () => {
     const imports = Reflect.getMetadata('imports', AppModule) as unknown[];
-    // PrismaModule + 14개 도메인 모듈
-    expect(imports).toHaveLength(15);
+    // PrismaModule + QueueModule + 14개 도메인 모듈
+    expect(imports).toHaveLength(16);
   });
 
   it('HealthController가 등록되어 있다', () => {

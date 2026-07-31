@@ -8,4 +8,4 @@
 import { createLoggedProcessor } from "./common.js";
 import { QUEUE_NAMES } from "../queues.js";
 
-export const snapshotProcessor = createLoggedProcessor(QUEUE_NAMES.SNAPSHOT);
+export const snapshotProcessor = createLoggedProcessor(QUEUE_NAMES.Snapshot);
